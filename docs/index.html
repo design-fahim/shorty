@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shorty — screenshot, mark, Drive link</title>
+<meta name="description" content="Lightshot-style Mac screenshot app. Mark it up, upload to your own Google Drive, share the link.">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: -apple-system, "Segoe UI", sans-serif; background: #0b1220; color: #e8eef7;
+         min-height: 100vh; display: grid; place-items: center; padding: 48px 20px; }
+  main { max-width: 880px; text-align: center; }
+  img.icon { width: 112px; height: 112px; border-radius: 26px; }
+  h1 { font-size: 56px; letter-spacing: -1px; margin: 18px 0 8px; }
+  p.tag { font-size: 20px; color: #a9b8cc; max-width: 620px; margin: 0 auto 28px; line-height: 1.5; }
+  a.download { display: inline-block; background: linear-gradient(135deg,#0096ff,#00d2c8); color: #fff;
+    font-size: 19px; font-weight: 650; text-decoration: none; padding: 15px 34px; border-radius: 14px; }
+  a.download:hover { filter: brightness(1.08); }
+  p.note { margin-top: 14px; color: #7e90a8; font-size: 14px; }
+  img.preview { width: 100%; border-radius: 18px; margin: 40px 0 8px; box-shadow: 0 24px 70px rgba(0,0,0,.5); }
+  .features { display: grid; grid-template-columns: repeat(auto-fit,minmax(220px,1fr)); gap: 16px; margin-top: 36px; text-align: left; }
+  .card { background: #131e33; border: 1px solid #22314e; border-radius: 16px; padding: 20px; }
+  .card h3 { font-size: 17px; margin-bottom: 8px; }
+  .card p { color: #a9b8cc; line-height: 1.55; font-size: 15px; }
+  footer { margin-top: 44px; color: #7e90a8; font-size: 14px; }
+  footer a { color: #4db8ff; }
+</style>
+</head>
+<body>
+<main>
+  <img class="icon" src="https://raw.githubusercontent.com/design-fahim/shorty/main/Assets/AppIcon.png" alt="Shorty icon">
+  <h1>Shorty</h1>
+  <p class="tag">Press <strong>⌘⇧9</strong>, select an area, mark it up, and get a shareable
+     Google Drive link. Your screenshots live in <em>your</em> Drive — no extra server, no extra account.</p>
+  <a class="download" href="https://github.com/design-fahim/shorty/releases/latest">⬇ Download for Mac (.dmg)</a>
+  <p class="note">macOS 14+ · Apple Silicon &amp; Intel · Free &amp; open source</p>
+  <img class="preview" src="preview.png" alt="Shorty selecting and annotating a screenshot">
+  <section class="features">
+    <div class="card"><h3>✏️ Mark it up</h3><p>Pen, line, arrow, rectangle, marker, text, colors and undo — right on the selection, Lightshot-style.</p></div>
+    <div class="card"><h3>☁️ Your Drive is the cloud</h3><p>Connect your Google account once. Shots upload to a Shorty folder in your own Drive, viewable by anyone with the link.</p></div>
+    <div class="card"><h3>🔗 Copy / Open</h3><p>After upload you get the link with Copy and Open buttons — and it's already on your clipboard.</p></div>
+  </section>
+  <footer>Source code on <a href="https://github.com/design-fahim/shorty">GitHub</a> · MIT License</footer>
+</main>
+</body>
+</html>
