@@ -143,17 +143,15 @@ enum ShotRenderer {
               let context = CGContext(
                 data: nil, width: cropped.width, height: cropped.height,
                 bitsPerComponent: 8, bytesPerRow: 0,
-                space: CGColorSpaceCreateDeviceRGB(),
+                space: cropped.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!,
                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         else { return nil }
 
         context.interpolationQuality = .high
-        context.saveGState()
-        context.translateBy(x: 0, y: CGFloat(cropped.height))
-        context.scaleBy(x: 1, y: -1)
+        // No flip here: the bitmap context is y-up and CGImage drawing
+        // already lands upright. (v1.0.0 flipped and saved upside down.)
         context.draw(cropped, in: CGRect(x: 0, y: 0,
                                          width: cropped.width, height: cropped.height))
-        context.restoreGState()
         // Annotations are in points; scale the context so line widths and
         // text match what the user saw on screen.
         context.saveGState()
@@ -171,6 +169,7 @@ enum ShotRenderer {
         guard let finalImage = context.makeImage() else { return nil }
         let image = NSImage(cgImage: finalImage, size: selection.size)
         let rep = NSBitmapImageRep(cgImage: finalImage)
+        rep.size = selection.size
         guard let png = rep.representation(using: .png, properties: [:]) else { return nil }
         return (image, png)
     }

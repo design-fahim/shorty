@@ -148,7 +148,9 @@ final class GoogleAuth: NSObject {
     /// returns the port. The first request carrying ?code= finishes sign-in.
     private func startLoopbackListener(expectedState: String) async throws -> UInt16 {
         listener?.cancel()
-        let listener = try NWListener(using: .tcp, on: .any)
+        let params = NWParameters.tcp
+        params.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
+        let listener = try NWListener(using: params)
         self.listener = listener
         listener.newConnectionHandler = { [weak self] connection in
             connection.start(queue: .main)

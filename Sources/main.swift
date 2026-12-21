@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var connectButton: NSButton!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        installEditMenu()
         AppDelegate.shared = self
         buildStatusItem()
         registerHotKey()
@@ -76,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Capture flow
 
     func startCapture() {
+        guard overlay == nil else { return }
         Task { @MainActor in
             do {
                 let frozen = try await ScreenCapturer.captureDisplayUnderMouse()
@@ -147,7 +149,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 showResult(link: shot.link)
             } catch {
                 hideProgress()
-                showAlert(title: "Upload হয়নি", message: error.localizedDescription)
+                NSApp.activate(ignoringOtherApps: true)
+                let alert = NSAlert()
+                alert.messageText = "Upload হয়নি"
+                alert.informativeText = error.localizedDescription
+                    + "\n\nScreenshot-টা রাখা আছে — আবার try করতে পারো।"
+                alert.addButton(withTitle: "আবার try করো")
+                alert.addButton(withTitle: "বাদ দাও")
+                if alert.runModal() == .alertFirstButtonReturn {
+                    upload(pngData)
+                }
             }
         }
     }
@@ -253,68 +264,104 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settingsWindow.makeKeyAndOrderFront(nil)
             return
         }
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 540, height: 490),
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 520, height: 700),
                               styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = "Shorty Settings"
         window.isReleasedWhenClosed = false
         let content = window.contentView!
 
-        func label(_ text: String, y: CGFloat, size: CGFloat = 13,
-                   weight: NSFont.Weight = .regular) -> NSTextField {
+        func label(_ text: String, size: CGFloat = 13,
+                   weight: NSFont.Weight = .regular,
+                   color: NSColor = .labelColor) -> NSTextField {
             let field = NSTextField(wrappingLabelWithString: text)
-            field.frame = CGRect(x: 24, y: y, width: 492, height: 40)
             field.font = NSFont.systemFont(ofSize: size, weight: weight)
-            content.addSubview(field)
+            field.textColor = color
+            field.translatesAutoresizingMaskIntoConstraints = false
             return field
         }
+        func sectionLabel(_ text: String) -> NSTextField {
+            label(text, size: 11, weight: .semibold, color: .secondaryLabelColor)
+        }
+        func separator() -> NSBox {
+            let box = NSBox()
+            box.boxType = .separator
+            box.translatesAutoresizingMaskIntoConstraints = false
+            return box
+        }
+        func textField(placeholder: String, value: String) -> NSTextField {
+            let field = NSTextField()
+            field.placeholderString = placeholder
+            field.stringValue = value
+            field.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+            field.translatesAutoresizingMaskIntoConstraints = false
+            field.heightAnchor.constraint(equalToConstant: 28).isActive = true
+            return field
+        }
+        func button(_ title: String, action: Selector) -> NSButton {
+            let button = NSButton(title: title, target: self, action: action)
+            button.bezelStyle = .rounded
+            button.controlSize = .large
+            button.translatesAutoresizingMaskIntoConstraints = false
+            return button
+        }
 
-        _ = label("Shorty — screenshot, mark, Drive link", y: 448, size: 17, weight: .semibold)
-        _ = label("Hotkey: ⌘⇧9  ·  অথবা menu bar-এর camera icon থেকে “Screenshot নাও”।\nCloud মানে তোমার নিজের Google Drive — আলাদা server নেই।",
-                  y: 398)
-
-        accountLabel = label("", y: 360, weight: .medium)
-
-        _ = label("Google OAuth Client ID (একবারই লাগবে — README-তে ধাপ দেওয়া আছে):", y: 328)
-        clientIDField = NSTextField(frame: CGRect(x: 24, y: 296, width: 492, height: 26))
-        clientIDField.placeholderString = "1234567890-xxxx.apps.googleusercontent.com"
-        clientIDField.stringValue = GoogleAuth.shared.clientID
-        content.addSubview(clientIDField)
-
-        _ = label("Client Secret (Desktop client বানালে Console-এই পাবে):", y: 264)
-        clientSecretField = NSTextField(frame: CGRect(x: 24, y: 232, width: 492, height: 26))
-        clientSecretField.placeholderString = "GOCSPX-…"
-        clientSecretField.stringValue = GoogleAuth.shared.clientSecret
-        content.addSubview(clientSecretField)
-
-        connectButton = NSButton(title: "Save করে Google Drive connect করো",
-                                 target: self, action: #selector(connectClicked))
-        connectButton.frame = CGRect(x: 24, y: 192, width: 300, height: 34)
-        connectButton.bezelStyle = .rounded
+        accountLabel = label("", weight: .medium)
+        clientIDField = textField(
+            placeholder: "1234567890-xxxx.apps.googleusercontent.com",
+            value: GoogleAuth.shared.clientID)
+        clientSecretField = textField(
+            placeholder: "GOCSPX-…",
+            value: GoogleAuth.shared.clientSecret)
+        connectButton = button("Save করে Google Drive connect করো",
+                               action: #selector(connectClicked))
         connectButton.keyEquivalent = "\r"
-        content.addSubview(connectButton)
+        let disconnect = button("Disconnect", action: #selector(disconnectClicked))
+        let console = button("Google Cloud Console খোলো",
+                             action: #selector(openConsoleClicked))
+        let permission = button("Screen Recording permission",
+                                action: #selector(openPermissionClicked))
 
-        let disconnect = NSButton(title: "Disconnect", target: self,
-                                  action: #selector(disconnectClicked))
-        disconnect.frame = CGRect(x: 336, y: 192, width: 120, height: 34)
-        disconnect.bezelStyle = .rounded
-        content.addSubview(disconnect)
-
-        let console = NSButton(title: "Google Cloud Console খোলো", target: self,
-                               action: #selector(openConsoleClicked))
-        console.frame = CGRect(x: 24, y: 146, width: 240, height: 32)
-        console.bezelStyle = .rounded
-        content.addSubview(console)
-
-        let permission = NSButton(title: "Screen Recording permission", target: self,
-                                  action: #selector(openPermissionClicked))
-        permission.frame = CGRect(x: 276, y: 146, width: 240, height: 32)
-        permission.bezelStyle = .rounded
-        content.addSubview(permission)
-
-        _ = label("Permission note: প্রথম screenshot-এ macOS Screen Recording allow চাইবে।\nAllow করার পর Shorty একবার বন্ধ করে আবার চালু করতে হতে পারে।",
-                  y: 92, size: 12)
-        _ = label("Privacy: Shorty শুধু নিজের তৈরি করা file-ই Drive-এ দেখতে পারে (drive.file scope)।\nUpload করা প্রতিটা screenshot-এর link anyone-with-the-link viewable হয়।",
-                  y: 36, size: 12)
+        let connectRow = NSStackView(views: [connectButton, disconnect])
+        connectRow.orientation = .horizontal
+        connectRow.spacing = 10
+        let stack = NSStackView(views: [
+            label("Shorty", size: 22, weight: .bold),
+            label("Screenshot, mark, Drive link — hotkey ⌘⇧9, অথবা menu bar-এর camera icon।",
+                  color: .secondaryLabelColor),
+            separator(),
+            sectionLabel("GOOGLE DRIVE"),
+            accountLabel,
+            label("OAuth Client ID — একবারই লাগবে, README-তে ধাপ দেওয়া আছে।",
+                  size: 12, color: .secondaryLabelColor),
+            clientIDField,
+            label("Client Secret — Desktop client বানালে Console-এই পাবে।",
+                  size: 12, color: .secondaryLabelColor),
+            clientSecretField,
+            connectRow,
+            console,
+            separator(),
+            sectionLabel("PERMISSION"),
+            permission,
+            label("প্রথম screenshot-এ macOS Screen Recording allow চাইবে। Allow করার পর Shorty একবার বন্ধ করে আবার চালু করতে হতে পারে।",
+                  size: 12, color: .secondaryLabelColor),
+            separator(),
+            label("Privacy: Shorty শুধু নিজের তৈরি করা file-ই Drive-এ দেখতে পারে (drive.file scope)। Upload করা প্রতিটা screenshot-এর link anyone-with-the-link viewable হয়।",
+                  size: 12, color: .secondaryLabelColor),
+        ])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 24),
+            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
+            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24),
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -24),
+        ])
+        for view in stack.arrangedSubviews where !(view is NSButton) {
+            view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        }
 
         window.center()
         settingsWindow = window
@@ -398,3 +445,20 @@ let delegate = AppDelegate()
 app.delegate = delegate
 app.setActivationPolicy(.accessory)
 app.run()
+
+
+extension AppDelegate {
+    func installEditMenu() {
+        let main = NSMenu()
+        let item = NSMenuItem()
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        item.submenu = edit
+        main.addItem(item)
+        NSApp.mainMenu = main
+    }
+}

@@ -9,6 +9,11 @@ enum ShotAction {
     case cancelled
 }
 
+final class OverlayWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+}
+
 final class OverlayController {
     private var window: NSWindow?
     private let frozen: FrozenScreen
@@ -21,8 +26,9 @@ final class OverlayController {
 
     func show() {
         let screen = frozen.screen
-        let window = NSWindow(contentRect: screen.frame, styleMask: .borderless,
-                              backing: .buffered, defer: false, screen: screen)
+        let window = OverlayWindow(contentRect: screen.frame, styleMask: .borderless,
+                                   backing: .buffered, defer: false)
+        window.setFrame(screen.frame, display: false)
         window.level = .screenSaver
         window.backgroundColor = .clear
         window.isOpaque = false
@@ -40,6 +46,8 @@ final class OverlayController {
     }
 
     private func close() {
+        NSColorPanel.shared.close()
+        NSColorPanel.shared.level = .normal
         window?.orderOut(nil)
         window = nil
     }
@@ -99,8 +107,8 @@ final class CaptureView: NSView, NSTextFieldDelegate {
 
     private func styleBar(_ bar: NSView) {
         bar.wantsLayer = true
-        bar.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.96).cgColor
-        bar.layer?.cornerRadius = 9
+        bar.layer?.backgroundColor = NSColor(white: 0.12, alpha: 0.92).cgColor
+        bar.layer?.cornerRadius = 10
         bar.layer?.shadowColor = NSColor.black.cgColor
         bar.layer?.shadowOpacity = 0.25
         bar.layer?.shadowRadius = 6
@@ -111,10 +119,11 @@ final class CaptureView: NSView, NSTextFieldDelegate {
     private func makeButton(symbol: String, tooltip: String,
                             action: Selector) -> NSButton {
         let button = NSButton(frame: CGRect(x: 0, y: 0, width: 36, height: 36))
-        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: tooltip)
+        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: tooltip)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 15, weight: .medium))
         button.imagePosition = .imageOnly
         button.isBordered = false
-        button.contentTintColor = NSColor(white: 0.25, alpha: 1)
+        button.contentTintColor = NSColor.white.withAlphaComponent(0.82)
         button.toolTip = tooltip
         button.target = self
         button.action = action
@@ -130,7 +139,7 @@ final class CaptureView: NSView, NSTextFieldDelegate {
             (.arrow, "arrow.up.right", "Arrow"),
             (.rectangle, "rectangle", "Rectangle"),
             (.marker, "highlighter", "Marker"),
-            (.text, "textformat", "Text — লেখো"),
+            (.text, "character.textbox", "Text — লেখো"),
         ]
         // Visual order top→bottom: pen, line, arrow, rectangle, marker,
         // text, color, undo. (AppKit y grows upward, so place from the top.)
@@ -169,7 +178,7 @@ final class CaptureView: NSView, NSTextFieldDelegate {
         toolsBar.frame = CGRect(x: 0, y: 0, width: 44, height: barHeight)
 
         let actionDefs: [(String, String, Selector)] = [
-            ("icloud.and.arrow.up", "Cloud — Google Drive-এ upload (Return)", #selector(uploadClicked)),
+            ("link", "Upload & copy link — Google Drive (Return)", #selector(uploadClicked)),
             ("doc.on.doc", "Copy image (⌘C)", #selector(copyClicked)),
             ("square.and.arrow.down", "Save PNG (⌘S)", #selector(saveClicked)),
             ("printer", "Print", #selector(printClicked)),
@@ -213,12 +222,8 @@ final class CaptureView: NSView, NSTextFieldDelegate {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
-        // CGImage draws upside-down in AppKit's y-up context; flip for the image only.
-        context.saveGState()
-        context.translateBy(x: 0, y: bounds.height)
-        context.scaleBy(x: 1, y: -1)
+        // y-up NSView: CGImage draws upright with no transform (Claude review).
         context.draw(frozen.image, in: bounds)
-        context.restoreGState()
 
         // Dim everything outside the selection.
         let dimPath = CGMutablePath()
@@ -324,6 +329,8 @@ final class CaptureView: NSView, NSTextFieldDelegate {
     override func mouseDown(with event: NSEvent) {
         commitTextField()
         let point = convert(event.locationInWindow, from: nil)
+        if (!toolsBar.isHidden && toolsBar.frame.contains(point)) ||
+           (!actionsBar.isHidden && actionsBar.frame.contains(point)) { return }
         dragStart = point
 
         if selectionFinalized, let selection {
@@ -365,9 +372,11 @@ final class CaptureView: NSView, NSTextFieldDelegate {
         let point = convert(event.locationInWindow, from: nil)
         switch dragMode {
         case .selecting:
+            let clamped = CGPoint(x: min(max(point.x, 0), bounds.width),
+                                  y: min(max(point.y, 0), bounds.height))
             selection = CGRect(
-                x: min(dragStart.x, point.x), y: min(dragStart.y, point.y),
-                width: abs(point.x - dragStart.x), height: abs(point.y - dragStart.y))
+                x: min(dragStart.x, clamped.x), y: min(dragStart.y, clamped.y),
+                width: abs(clamped.x - dragStart.x), height: abs(clamped.y - dragStart.y))
         case .drawing:
             currentPoints.append(point)
             updatePreview(to: point)
@@ -376,9 +385,6 @@ final class CaptureView: NSView, NSTextFieldDelegate {
             var moved = selectionAtDragStart.offsetBy(dx: delta.x, dy: delta.y)
             moved.origin.x = min(max(moved.origin.x, 0), bounds.width - moved.width)
             moved.origin.y = min(max(moved.origin.y, 0), bounds.height - moved.height)
-            let applied = CGPoint(x: moved.minX - (selection?.minX ?? moved.minX),
-                                  y: moved.minY - (selection?.minY ?? moved.minY))
-            annotations = annotations.map { $0.translated(by: applied) }
             selection = moved
             layoutToolbars()
         case .resizing(let handle):
@@ -522,10 +528,10 @@ final class CaptureView: NSView, NSTextFieldDelegate {
         tool = (tool == newTool) ? .none : newTool
         for (candidate, button) in toolButtons {
             button.layer?.backgroundColor = candidate == tool
-                ? NSColor.systemBlue.withAlphaComponent(0.18).cgColor
+                ? NSColor.controlAccentColor.cgColor
                 : NSColor.clear.cgColor
             button.contentTintColor = candidate == tool
-                ? NSColor.systemBlue : NSColor(white: 0.25, alpha: 1)
+                ? NSColor.white : NSColor.white.withAlphaComponent(0.82)
         }
     }
 
@@ -547,6 +553,9 @@ final class CaptureView: NSView, NSTextFieldDelegate {
         color = sender.color
         colorButton?.layer?.backgroundColor = color.cgColor
     }
+
+    @objc func copy(_ sender: Any?) { copyClicked() }
+    @objc func undo(_ sender: Any?) { undoClicked() }
 
     @objc private func undoClicked() {
         if !annotations.isEmpty { annotations.removeLast() }
